@@ -62,4 +62,30 @@ class AuthServiceTest {
         assertThrows(CredencialesInvalidasException.class, () -> service.login(request));
         verify(encoder).matches("provided-password", "dummy-hash");
     }
+
+    @Test
+    void permiteEntrarAlPersonalConRolDeTienda() {
+        var persona = Administrador.builder().nombre("Caja").email("caja@example.test")
+                .passwordHash("stored-hash").activo(true).build();
+        persona.getRoles().add(Rol.builder().nombre("TIENDA").activo(true).build());
+        when(users.loadUserByUsername("caja@example.test")).thenReturn(User.withUsername(persona.getEmail())
+                .password(persona.getPasswordHash()).authorities("ROLE_TIENDA").build());
+        when(encoder.matches("provided-password", "stored-hash")).thenReturn(true);
+        when(repository.findByEmailIgnoreCase(persona.getEmail())).thenReturn(Optional.of(persona));
+        when(jwt.emitir(eq(persona), anySet())).thenReturn(
+                new JwtService.TokenEmitido("signed-token", Instant.parse("2030-01-01T00:00:00Z")));
+
+        var response = service.login(new LoginRequest(persona.getEmail(), "provided-password"));
+
+        assertTrue(response.usuario().roles().contains("TIENDA"));
+    }
+
+    @Test
+    void niegaElPanelAUnClienteDeLaTienda() {
+        when(users.loadUserByUsername("cliente@example.test")).thenReturn(User.withUsername("cliente@example.test")
+                .password("stored-hash").authorities("ROLE_CLIENTE").build());
+        when(encoder.matches("provided-password", "stored-hash")).thenReturn(true);
+        LoginRequest request = new LoginRequest("cliente@example.test", "provided-password");
+        assertThrows(CredencialesInvalidasException.class, () -> service.login(request));
+    }
 }

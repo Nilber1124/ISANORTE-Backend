@@ -21,6 +21,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 import com.isanorte.constructora_api.security.JwtService;
+import com.isanorte.constructora_api.security.RolesPersonal;
 
 @Configuration
 @EnableConfigurationProperties({ AuthProperties.class, JwtProperties.class })
@@ -58,6 +59,8 @@ public class SecurityConfig {
             org.springframework.web.cors.CorsConfigurationSource corsConfigurationSource) throws Exception {
         String adminAuthority = ROLE_PREFIX + auth.adminRole().toUpperCase(java.util.Locale.ROOT);
         String clienteAuthority = ROLE_PREFIX + JwtService.ROL_CLIENTE;
+        String editorWeb = ROLE_PREFIX + RolesPersonal.EDITOR_WEB;
+        String tienda = ROLE_PREFIX + RolesPersonal.TIENDA;
         return http
                 // La API usa JWT Bearer stateless, no cookies de autenticación. Se excluye
                 // únicamente /api/** y se conserva CSRF para futuras rutas web no API.
@@ -77,6 +80,25 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/publico/sitios/*/unidades/*/productos/*/resenas").hasAuthority(clienteAuthority)
                         .requestMatchers("/api/publico/**").permitAll()
+                        // Panel administrativo: cada rol del personal solo llega a lo que le corresponde.
+                        // El administrador (rol total) entra a todo; lo que no esté listado es solo suyo.
+                        .requestMatchers("/api/administradores/**").hasAuthority(adminAuthority)
+                        .requestMatchers("/api/notificaciones/**", "/api/archivos/**")
+                        .hasAnyAuthority(adminAuthority, editorWeb, tienda)
+                        // Lectura compartida: ambas áreas consultan empresa, unidades, ajustes y catálogo.
+                        .requestMatchers(HttpMethod.GET, "/api/empresa/**", "/api/unidades-negocio/**",
+                                "/api/configuracion-sitio/**", "/api/productos/**", "/api/categorias/**",
+                                "/api/servicios/**", "/api/proyectos/**")
+                        .hasAnyAuthority(adminAuthority, editorWeb, tienda)
+                        .requestMatchers("/api/secciones-landing/**", "/api/proyectos/**", "/api/proyecto-galeria/**",
+                                "/api/servicios/**", "/api/faqs/**", "/api/equipo/**", "/api/credenciales/**",
+                                "/api/testimonios/**", "/api/garantias/**", "/api/pasos-proceso/**",
+                                "/api/politicas/**", "/api/contenidos-pagina/**", "/api/seo-paginas/**",
+                                "/api/textos-bloque/**", "/api/isadecor/**")
+                        .hasAnyAuthority(adminAuthority, editorWeb)
+                        .requestMatchers("/api/productos/**", "/api/categorias/**", "/api/pedidos/**",
+                                "/api/ventas/**", "/api/resenas/**", "/api/cotizaciones/**")
+                        .hasAnyAuthority(adminAuthority, tienda)
                         .requestMatchers("/api/**").hasAuthority(adminAuthority)
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))

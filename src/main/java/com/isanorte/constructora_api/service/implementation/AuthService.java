@@ -18,6 +18,7 @@ import com.isanorte.constructora_api.exception.CredencialesInvalidasException;
 import com.isanorte.constructora_api.repository.AdministradorRepository;
 import com.isanorte.constructora_api.security.AdministradorUserDetailsService;
 import com.isanorte.constructora_api.security.JwtService;
+import com.isanorte.constructora_api.security.RolesPersonal;
 import com.isanorte.constructora_api.service.IAuthService;
 
 @Service
@@ -46,8 +47,7 @@ public class AuthService implements IAuthService {
         try {
             var user = userDetailsService.loadUserByUsername(email);
             if (!user.isEnabled() || !passwordEncoder.matches(request.password(), user.getPassword())
-                    || user.getAuthorities().stream().noneMatch(a -> a.getAuthority()
-                            .equals("ROLE_" + properties.adminRole().toUpperCase(Locale.ROOT)))) {
+                    || user.getAuthorities().stream().noneMatch(a -> esRolDePersonal(a.getAuthority()))) {
                 throw new CredencialesInvalidasException();
             }
         } catch (UsernameNotFoundException exception) {
@@ -63,5 +63,12 @@ public class AuthService implements IAuthService {
         var issued = jwtService.emitir(admin, roles);
         return new LoginResponse(issued.valor(), "Bearer", issued.expiracion(),
                 new UsuarioAutenticado(admin.getId(), admin.getNombre(), admin.getApellido(), admin.getEmail(), roles));
+    }
+
+    /** Puede entrar al panel quien tenga el rol de administración total o alguno de los roles del personal. */
+    private boolean esRolDePersonal(String authority) {
+        String adminRole = "ROLE_" + properties.adminRole().toUpperCase(Locale.ROOT);
+        return authority.equals(adminRole)
+                || RolesPersonal.FIJOS.stream().anyMatch(rol -> authority.equals("ROLE_" + rol));
     }
 }
